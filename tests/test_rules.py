@@ -350,6 +350,14 @@ class Sig08Scraping(unittest.TestCase):  # AC13 (anti-scraping plan L8)
         s.trim(b(20))
         self.assertEqual(s.total('site_pages', 'hx', b(0), b(0)), 0)
 
+    def test_site_history_keeps_exactly_the_hour_before_the_cursor(self):
+        s = State.new()
+        for n in range(16, 21):
+            s.put('site_pages', 'hx', b(n), 1)
+        s.cursors['site'] = b(20)
+        s.trim(b(30))
+        self.assertEqual(s.total('site_pages', 'hx', b(0), b(30)), 4)  # buckets 17..20
+
     def test_alert_names_the_address_hash_so_open_and_resolve_match(self):
         s = State.new()
         opened, _ = process_source(s, 'site', {b(0): [site(count=320)]})

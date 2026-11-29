@@ -125,7 +125,8 @@ class State:
                 self._trim_partial(now_bucket, keep)
                 continue
             if name in SOURCE_ANCHORED:  # a lagging cursor (failed pulls) still needs the hour before it
-                cutoff = min(now_bucket, self.cursors.get(SOURCE_ANCHORED[name], now_bucket)) - keep * BUCKET
+                # The cursor is the start of the source's newest bucket; keep exactly `keep` buckets up to it.
+                cutoff = min(now_bucket, self.cursors.get(SOURCE_ANCHORED[name], now_bucket)) - (keep - 1) * BUCKET
             for key in list(self.series.get(name, {})):
                 points = self.series[name][key]
                 for b in [b for b in points if int(b) < cutoff]:

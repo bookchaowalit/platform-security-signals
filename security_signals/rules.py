@@ -135,18 +135,22 @@ def _sig02(state, bucket, rows):
 
 def _sig08(state, bucket, rows):
     """One address reading pages much faster than a person: a 15-minute burst or a steady hour (scraping)."""
-    now = Counter()
+    now, by_ip = Counter(), {}
     for r in rows:
         now[r['ip_hash']] += r['count']
+        by_ip.setdefault(r['ip_hash'], []).append(r)
+    hosts_of = {}
+    for k in state.keys('site_hosts'):  # one pass, not one per flagged address (review on 500fa62)
+        ip, host = k.split('|', 1)
+        hosts_of.setdefault(ip, []).append((host, k))
     out = []
     for key in state.keys('site_pages'):
         burst = now.get(key, 0)
         hour = state.total('site_pages', key, bucket - 3 * BUCKET, bucket)
         if burst < SIG08_BURST and hour < SIG08_HOUR:
             continue
-        mine = sorted((r for r in rows if r['ip_hash'] == key), key=lambda r: -r['count'])
-        window = {k.split('|', 1)[1]: state.total('site_hosts', k, bucket - 3 * BUCKET, bucket)
-                  for k in state.keys('site_hosts') if k.startswith(f'{key}|')}
+        mine = sorted(by_ip.get(key, []), key=lambda r: -r['count'])
+        window = {host: state.total('site_hosts', k, bucket - 3 * BUCKET, bucket) for host, k in hosts_of.get(key, [])}
         hosts = ', '.join(h for h, n in sorted(window.items(), key=lambda kv: -kv[1]) if n) or '?'  # the whole hour
         top = mine[0] if mine else {}
         out.append(sig('SIG-08', _short(key), 'medium',

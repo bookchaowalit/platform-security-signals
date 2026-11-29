@@ -156,7 +156,8 @@ Second review (2026-11-29): `site_*` history is trimmed from the `site` cursor (
 its gap); `CF_TIME_BUDGET` 60 → 45 s for four Cloudflare calls; the alert names the address hash. Known gaps, not fixed
 (best effort): after an outage longer than the 24 h catch-up, an open SIG-08 can resolve on the first good pull (same
 as SIG-02); country and client family come from the newest bucket, so a signal opened from earlier buckets in the hour
-shows `?` for them.
+shows `?` for them; `userAgent` is a dimension of the counting query, so an address with many agents spreads over more
+rows and, past the Cloudflare row cap, can be undercounted — the cut is never silent (`SIG-07:site-capacity` opens).
 Thresholds from one day (2026-11-28/29): the busiest real address made 278 requests in 15 min and 278 in an hour.
 The Free plan has no `clientAsn`, so verified crawlers cannot be told from a forged user agent; none comes near the
 thresholds here (Googlebot: a few dozen a day). Not covered: the ~140 sites that are DNS-only on Vercel (Cloudflare
