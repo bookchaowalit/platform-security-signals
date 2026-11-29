@@ -186,6 +186,16 @@ class SiteCollector(unittest.TestCase):  # AC13
         self.assertIn('site', collectors_from_env(env))
         self.assertNotIn('site', collectors_from_env({'SIGNALS_IP_KEY': 'k'}))
         self.assertIn('site', collectors_from_env({**env, 'SIGNALS_SITE_HOSTS': ''}))  # unset Actions variable = default
+        import security_signals.run as run_module
+        from security_signals.run import SITE_HOSTS
+        seen = {}
+        real = run_module.Cloudflare.site_http
+        run_module.Cloudflare.site_http = lambda self, a, b, hosts: seen.setdefault('hosts', hosts) and []
+        try:
+            collectors_from_env({**env, 'SIGNALS_SITE_HOSTS': ' , ,'})['site'](0, 900)
+        finally:
+            run_module.Cloudflare.site_http = real
+        self.assertEqual(seen['hosts'], SITE_HOSTS.split(','))
 
     def test_site_rows_drop_our_own_addresses(self):
         from security_signals.model import SelfIPs, SelfTraffic

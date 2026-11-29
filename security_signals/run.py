@@ -198,7 +198,8 @@ def collectors_from_env(env):
         out['fw'] = Pull(cf.firewall, cf)
         out['http'] = Pull(lambda a, b: cf.gateway_http(a, b, host), cf)
         out['access'] = Pull(cf.access, cf)
-        hosts = [h.strip() for h in (env.get('SIGNALS_SITE_HOSTS') or SITE_HOSTS).split(',') if h.strip()]
+        hosts = [h.strip() for h in (env.get('SIGNALS_SITE_HOSTS') or '').split(',') if h.strip()]
+        hosts = hosts or SITE_HOSTS.split(',')  # empty, blank or only commas = the default four hosts
         out['site'] = Pull(lambda a, b: cf.site_http(a, b, hosts), cf)
 
     def railway(token_var):

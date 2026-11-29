@@ -157,7 +157,9 @@ its gap); `CF_TIME_BUDGET` 60 → 45 s for four Cloudflare calls; the alert name
 (best effort): after an outage longer than the 24 h catch-up, an open SIG-08 can resolve on the first good pull (same
 as SIG-02); country and client family come from the newest bucket, so a signal opened from earlier buckets in the hour
 shows `?` for them; `userAgent` is a dimension of the counting query, so an address with many agents spreads over more
-rows and, past the Cloudflare row cap, can be undercounted — the cut is never silent (`SIG-07:site-capacity` opens).
+rows and, past the Cloudflare row cap, can be undercounted — the cut is never silent (`SIG-07:site-capacity` opens). Catch-up cost (review on 066edbc): a
+24 h catch-up of `site` can add up to 96 bronze files and the rule scans every address seen since the run started
+(trim runs after the run); the first catch-up on 2026-11-29 finished well inside the 8-minute job, so this is left as is.
 Thresholds from one day (2026-11-28/29): the busiest real address made 278 requests in 15 min and 278 in an hour.
 The Free plan has no `clientAsn`, so verified crawlers cannot be told from a forged user agent; none comes near the
 thresholds here (Googlebot: a few dozen a day). Not covered: the ~140 sites that are DNS-only on Vercel (Cloudflare
