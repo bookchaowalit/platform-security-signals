@@ -15,8 +15,13 @@ RETENTION = {
     'ip_429': 4,
     'src_total': 8 * DAY,   # SIG-07 same hour on the previous 7 days
     'bypass': DAY,          # SIG-05 per day
+    'site_pages': 4,        # SIG-08 one hour
+    'site_hosts': 4,
     'partial': 24,          # cut buckets of the longest SIG-07 quiet window (fw 6 h), so "quiet" never judges an incomplete one
 }
+# Series trimmed from their source's cursor instead of the run time, so a catch-up after failed pulls still
+# sees the hour before the gap (SIG-08 review 2026-11-29).
+SOURCE_ANCHORED = {'site_pages': 'site', 'site_hosts': 'site'}
 SEEN_RETENTION = 30 * DAY
 MAX_PENDING = 5
 # Audit events kept for the next run (R8, R11). Past this the oldest go, but never silently: a marker
@@ -119,6 +124,8 @@ class State:
             if name == 'partial':  # per source: a lagging cursor (failed pulls) still needs its markers
                 self._trim_partial(now_bucket, keep)
                 continue
+            if name in SOURCE_ANCHORED:  # a lagging cursor (failed pulls) still needs the hour before it
+                cutoff = min(now_bucket, self.cursors.get(SOURCE_ANCHORED[name], now_bucket)) - keep * BUCKET
             for key in list(self.series.get(name, {})):
                 points = self.series[name][key]
                 for b in [b for b in points if int(b) < cutoff]:

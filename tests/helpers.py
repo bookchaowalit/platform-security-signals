@@ -30,3 +30,7 @@ def access(success=True, country='TH', device='dev-1', ip='198.51.100.4', app='a
 
 def idp(reason='invalid_grant', client='c-1', count=1):
     return {'reason': reason, 'client_hash': client, 'count': count}
+
+
+def site(ip='192.0.2.44', host='bookchaowalit.com', count=1, country='SG', ua='python-requests'):
+    return {'ip': ip, 'ip_hash': 'h' + ip.replace('.', ''), 'host': host, 'country': country, 'ua': ua, 'count': count}

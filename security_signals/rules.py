@@ -1,4 +1,4 @@
-"""Rules SIG-01..SIG-07 (SPEC-001 "Rules (v1)").
+"""Rules SIG-01..SIG-08 (SPEC-001 "Rules (v1)"; SIG-08 scraping, anti-scraping plan L8).
 
 Each source has one ingest step (record counts for this bucket), its rules (active signals in this
 bucket) and an after step (update seen sets, so a "new" thing is compared with what came before).
@@ -12,7 +12,8 @@ QUIET_MIN_DAYS = 4
 # SIG-07 quiet window per source, in 15-minute buckets (default 1 h). Firewall events are sparse
 # (WAF blocks come in bursts), so an empty hour flapped open/resolved several times a day
 # (2026-11-16); fw needs 6 empty hours.
-QUIET_BUCKETS = {'fw': 24}
+# Site hosts have empty hours at night too, so `site` gets the same 6 h window.
+QUIET_BUCKETS = {'fw': 24, 'site': 24}
 QUIET_DEFAULT_BUCKETS = 4
 
 
@@ -24,6 +25,9 @@ SIG01_MIN, SIG01_FACTOR, SIG01_WINDOW = 50, 5, 7 * DAY
 SIG02_MIN = 30
 SIG03_MIN = 200
 SIG06_MIN = 20
+# SIG-08: page requests (no /_next/ or static files) from one address to the Cloudflare-proxied site hosts.
+# Baseline 2026-11-29: the busiest real address made 278 in 15 min / 278 in 1 h; readers stay far below.
+SIG08_BURST, SIG08_HOUR = 300, 400
 
 # rule -> (source, hold buckets after the last active bucket before it resolves)
 RULES = {
@@ -33,8 +37,11 @@ RULES = {
     'SIG-04': ('access', 7 * DAY),
     'SIG-05': ('bypass', DAY),
     'SIG-06': ('idp', 4),
+    # Hold 7 = the 1 h window + 4 buckets: after a cut bucket the next 3 hourly totals are only lower bounds,
+    # so a signal resolves only after a full hour of complete buckets below both thresholds.
+    'SIG-08': ('site', 7),
 }
-SOURCES = ('fw', 'http', 'access', 'gw', 'idp', 'bypass')
+SOURCES = ('fw', 'http', 'access', 'gw', 'idp', 'bypass', 'site')
 
 
 def sig(rule, subject, severity, detail, ip=None):
@@ -66,6 +73,17 @@ def ingest(state, source, bucket, rows):
                     counts[r['ip_hash']] += r['count']
             for key in set(state.keys(f'ip_{status}')) | set(counts):
                 state.put(f'ip_{status}', key, bucket, counts.get(key, 0))
+    elif source == 'site':
+        counts = Counter()
+        for r in rows:
+            counts[r['ip_hash']] += r['count']
+        for key in set(state.keys('site_pages')) | set(counts):
+            state.put('site_pages', key, bucket, counts.get(key, 0))
+        hosts = Counter()
+        for r in rows:
+            hosts[f"{r['ip_hash']}|{r['host']}"] += r['count']
+        for key in set(state.keys('site_hosts')) | set(hosts):
+            state.put('site_hosts', key, bucket, hosts.get(key, 0))
     elif source == 'bypass':
         counts = Counter()
         for r in rows:
@@ -77,7 +95,7 @@ def ingest(state, source, bucket, rows):
 # -- rules ----------------------------------------------------------------------------------------
 def evaluate(state, source, bucket, rows):
     return {'gw': _sig01, 'http': _sig02, 'fw': _sig03, 'access': _sig04, 'bypass': _sig05,
-            'idp': _sig06}[source](state, bucket, rows)
+            'idp': _sig06, 'site': _sig08}[source](state, bucket, rows)
 
 
 def _sig01(state, bucket, rows):
@@ -113,6 +131,28 @@ def _sig02(state, bucket, rows):
             seen.add(s['id'])
             unique.append(s)
     return unique
+
+
+def _sig08(state, bucket, rows):
+    """One address reading pages much faster than a person: a 15-minute burst or a steady hour (scraping)."""
+    now = Counter()
+    for r in rows:
+        now[r['ip_hash']] += r['count']
+    out = []
+    for key in state.keys('site_pages'):
+        burst = now.get(key, 0)
+        hour = state.total('site_pages', key, bucket - 3 * BUCKET, bucket)
+        if burst < SIG08_BURST and hour < SIG08_HOUR:
+            continue
+        mine = sorted((r for r in rows if r['ip_hash'] == key), key=lambda r: -r['count'])
+        window = {k.split('|', 1)[1]: state.total('site_hosts', k, bucket - 3 * BUCKET, bucket)
+                  for k in state.keys('site_hosts') if k.startswith(f'{key}|')}
+        hosts = ', '.join(h for h, n in sorted(window.items(), key=lambda kv: -kv[1]) if n) or '?'  # the whole hour
+        top = mine[0] if mine else {}
+        out.append(sig('SIG-08', _short(key), 'medium',
+                       f'address {_short(key)}: {hour} pages in 1 h ({burst} in 15 min) on {hosts} '
+                       f'({top.get("country") or "?"}, {top.get("ua") or "?"})', ip=top.get('ip')))
+    return out
 
 
 def _blocks(rows):

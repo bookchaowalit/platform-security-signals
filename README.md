@@ -19,6 +19,7 @@ standard library only, private state in R2, alerts on change only, heartbeat to 
 | SIG-05 | direct calls past the gateway | not wired yet (gateway enforce rollout) |
 | SIG-06 | identity token failures (≥ 20 / 15 min) or a known client failing for the first time | identity logs (`token.issue_failed`, identity SPEC-007) |
 | SIG-07 | a source failed, or had no rows for an hour that normally has rows (4 of the last 7 days) | all |
+| SIG-08 | scraping: one address ≥ 300 page requests in 15 min or ≥ 400 in 1 h on the proxied site hosts | Cloudflare HTTP on `SIGNALS_SITE_HOSTS` (apex, www, knowledgehub, wiki) |
 
 ## Run locally
 
@@ -54,7 +55,7 @@ A source with no configuration is reported as `off` and skipped.
 
 Live since 2026-11-12: jobs Worker job `security-signals` (`7-59/15 * * * *`) dispatches `signals.yml`;
 uptime heartbeat `security-signals` (2 h). R2 bucket `security-signals` with lifecycle `bronze/` 90 d,
-`raw-ip/` 7 d. Sources live: `fw`, `http`, `access` (account-owned read-only Cloudflare token
+`raw-ip/` 7 d. Sources live: `fw`, `http`, `access`, `site` (SIG-08 from 2026-11-29) (account-owned read-only Cloudflare token
 `security-signals-read`; R2 key = token `security-signals-r2`, that bucket only).
 
 Audit (R11) live since 2026-11-13: every opened or resolved signal is one `security-api` event

@@ -23,8 +23,10 @@ class RangesCacheTest(unittest.TestCase):
 
     def test_failed_pull_with_stale_or_no_cache_fails(self):
         cache = {'at': 0, 'ranges': ['192.0.2.0/24']}
-        self.assertIsNone(self_ips({}, cache, now=RANGES_MAX_AGE + 1, fetch=failing)[0])
-        self.assertIsNone(self_ips({}, None, now=1, fetch=failing)[0])
+        self.assertIsNone(self_ips({}, cache, now=RANGES_MAX_AGE + 1, fetch=failing)[0].actions)
+        own = self_ips({'SIGNALS_SELF_IPS': '192.0.2.44'}, None, now=1, fetch=failing)[0]
+        self.assertIsNone(own.actions)  # http counts as failed
+        self.assertTrue(own.for_source('site').contains('192.0.2.44'))  # our own address still filtered (SIG-08)
 
     def test_token_is_passed(self):
         seen = {}

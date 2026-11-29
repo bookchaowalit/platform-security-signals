@@ -7,7 +7,7 @@ from security_signals.model import SelfIPs
 from security_signals.rules import QUIET_MIN_DAYS
 from security_signals.store import State
 
-from .helpers import access, b, fw, gw, http, idp
+from .helpers import access, b, fw, gw, http, idp, site
 
 
 def run(state, source, buckets, baseline=False):
@@ -291,3 +291,70 @@ class Engine(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Sig08Scraping(unittest.TestCase):  # AC13 (anti-scraping plan L8)
+    def test_a_burst_of_pages_in_fifteen_minutes_opens(self):
+        s = State.new()
+        opened, _ = run(s, 'site', {0: [site(count=300)]})
+        self.assertEqual(opened, ['SIG-08:h1920244'])
+
+    def test_a_slow_crawl_over_an_hour_opens(self):
+        s = State.new()
+        opened, _ = run(s, 'site', {0: [site(count=100)], 1: [site(count=100)], 2: [site(count=100)], 3: [site(count=100)]})
+        self.assertEqual(opened, ['SIG-08:h1920244'])
+
+    def test_normal_reading_does_not_open(self):
+        s = State.new()
+        busy = {n: [site(count=99)] for n in range(4)}  # 396 in the hour, below 400; 99 < 300 per bucket
+        self.assertEqual(run(s, 'site', busy)[0], [])
+
+    def test_different_addresses_do_not_add_up(self):
+        s = State.new()
+        rows = [site(ip=f'192.0.2.{i}', count=150) for i in range(10)]
+        self.assertEqual(run(s, 'site', {0: rows})[0], [])
+
+    def test_hosts_of_one_address_add_up(self):
+        s = State.new()
+        rows = [site(host='bookchaowalit.com', count=150), site(host='knowledgehub.bookchaowalit.com', count=150)]
+        self.assertEqual(run(s, 'site', {0: rows})[0], ['SIG-08:h1920244'])
+
+    def test_detail_names_host_and_client_and_state_keeps_no_raw_ip(self):
+        s = State.new()
+        opened, _ = process_source(s, 'site', {b(0): [site(count=320, ua='python-requests')]})
+        self.assertIn('bookchaowalit.com', opened[0]['detail'])
+        self.assertIn('python-requests', opened[0]['detail'])
+        self.assertEqual(opened[0]['ip'], '192.0.2.44')
+        self.assertNotIn('192.0.2.44', s.dump())
+
+    def test_resolves_only_after_the_hour_window_and_hold_pass(self):
+        s = State.new()
+        run(s, 'site', {0: [site(count=300)]})
+        self.assertEqual(run(s, 'site', {n: [] for n in range(1, 7)})[1], [])
+        self.assertEqual(run(s, 'site', {8: []})[1], ['SIG-08:h1920244'])
+
+    def test_hosts_come_from_the_whole_hour(self):
+        s = State.new()
+        opened, _ = process_source(s, 'site', {b(0): [site(host='bookchaowalit.com', count=200)],
+                                               b(1): [site(host='wiki.bookchaowalit.com', count=200)]})
+        self.assertIn('bookchaowalit.com', opened[0]['detail'])
+        self.assertIn('wiki.bookchaowalit.com', opened[0]['detail'])
+
+    def test_site_history_is_kept_from_the_site_cursor_when_pulls_lag(self):
+        s = State.new()
+        s.put('site_pages', 'hx', b(0), 100)
+        s.cursors['site'] = b(0)
+        s.trim(b(20))  # other sources ran on, `site` failed for hours
+        self.assertEqual(s.total('site_pages', 'hx', b(0), b(0)), 100)
+        s.cursors['site'] = b(20)
+        s.trim(b(20))
+        self.assertEqual(s.total('site_pages', 'hx', b(0), b(0)), 0)
+
+    def test_alert_names_the_address_hash_so_open_and_resolve_match(self):
+        s = State.new()
+        opened, _ = process_source(s, 'site', {b(0): [site(count=320)]})
+        self.assertIn('h1920244', opened[0]['detail'])
+
+    def test_site_series_are_trimmed_to_the_hour(self):
+        from security_signals.store import RETENTION
+        self.assertEqual((RETENTION['site_pages'], RETENTION['site_hosts']), (4, 4))

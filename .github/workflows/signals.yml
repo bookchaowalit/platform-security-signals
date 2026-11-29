@@ -43,6 +43,7 @@ jobs:
           SIGNALS_IP_KEY: ${{ secrets.SIGNALS_IP_KEY }}
           SIGNALS_SELF_IPS: ${{ secrets.SIGNALS_SELF_IPS }}
           SIGNALS_KEEP_RAW_IP: ${{ vars.SIGNALS_KEEP_RAW_IP }}
+          SIGNALS_SITE_HOSTS: ${{ vars.SIGNALS_SITE_HOSTS }}
           SIGNALS_CF_TOKEN: ${{ secrets.SIGNALS_CF_TOKEN }}
           SIGNALS_CF_ZONE_ID: ${{ secrets.SIGNALS_CF_ZONE_ID }}
           SIGNALS_CF_ACCOUNT_ID: ${{ secrets.SIGNALS_CF_ACCOUNT_ID }}

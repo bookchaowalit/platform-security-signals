@@ -64,7 +64,7 @@ class Runs(unittest.TestCase):
         self.assertEqual(s.cursors['fw'], b(199))  # not moved
         self.assertIn('SIG-07:fw', s.signals)
         self.assertEqual(json.loads(summary)['sources'], {'access': 'off', 'bypass': 'off', 'fw': 'failed',
-                                                          'gw': 'off', 'http': 'ok', 'idp': 'off'})
+                                                          'gw': 'off', 'http': 'ok', 'idp': 'off', 'site': 'off'})
 
     def test_a_crashing_collector_fails_only_its_source(self):  # security review on 7cd5713
         def crash(start, end):
@@ -177,3 +177,17 @@ class Runs(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SiteCollector(unittest.TestCase):  # AC13
+    def test_cloudflare_config_turns_on_the_site_source(self):
+        from security_signals.run import collectors_from_env
+        env = {'SIGNALS_IP_KEY': 'k', 'SIGNALS_CF_TOKEN': 't', 'SIGNALS_CF_ZONE_ID': 'z', 'SIGNALS_CF_ACCOUNT_ID': 'a'}
+        self.assertIn('site', collectors_from_env(env))
+        self.assertNotIn('site', collectors_from_env({'SIGNALS_IP_KEY': 'k'}))
+        self.assertIn('site', collectors_from_env({**env, 'SIGNALS_SITE_HOSTS': ''}))  # unset Actions variable = default
+
+    def test_site_rows_drop_our_own_addresses(self):
+        from security_signals.model import SelfIPs, SelfTraffic
+        own = SelfTraffic(SelfIPs([], ['192.0.2.44']), SelfIPs([], []))
+        self.assertTrue(own.for_source('site').contains('192.0.2.44'))

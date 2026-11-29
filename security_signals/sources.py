@@ -17,9 +17,10 @@ RAILWAY_GRAPHQL = 'https://backboard.railway.com/graphql/v2'
 TIMEOUT = 20  # R6
 CF_LIMIT = 10_000
 CF_MAX_REQUESTS = 24  # per collector call; past this a full page is kept as is
-# Seconds per collector call. Three Cloudflare calls (each at most this + one 20 s request) plus Railway,
-# audit (90 s) and Telegram stay inside the 8-minute job, so a flood can never stop state being written.
-CF_TIME_BUDGET = 60
+# Seconds per collector call. Four Cloudflare calls (fw, http, access, site; each at most this + one 20 s request)
+# plus Railway, audit (90 s) and Telegram stay inside the 8-minute job, so a flood can never stop state being written.
+# Was 60 for three calls; 45 keeps the Cloudflare total (4 x 65 s) close to the old one (3 x 80 s) after adding `site`.
+CF_TIME_BUDGET = 45
 RAILWAY_LIMIT = 5_000
 ACCESS_MAX_SPAN = 7 * 86_400  # Cloudflare refuses a wider Access query (spike)
 USER_AGENT = 'platform-security-signals'
@@ -39,6 +40,25 @@ def _post(url, headers, body, opener):
         raise ProviderError(f'http {exc.code}') from None
     except (OSError, ValueError) as exc:
         raise ProviderError(type(exc).__name__) from None
+
+
+# Client names worth showing in an alert; anything else is "browser" (Mozilla-style) or its first product token.
+UA_TOKENS = ('Scrapy', 'python-requests', 'python-httpx', 'aiohttp', 'curl', 'Wget', 'Go-http-client', 'node-fetch',
+             'axios', 'HeadlessChrome', 'Puppeteer', 'Playwright', 'Googlebot', 'bingbot', 'Applebot', 'GPTBot',
+             'ClaudeBot', 'Bytespider', 'AhrefsBot', 'SemrushBot', 'facebookexternalhit')
+
+
+def ua_family(ua):
+    """A short client name for the alert, never the full user agent (it can carry identifying detail)."""
+    low = ua.lower()
+    for token in UA_TOKENS:
+        if token.lower() in low:
+            return token
+    if not ua:
+        return '?'
+    if ua.startswith('Mozilla/'):
+        return 'browser'
+    return 'other'  # never the raw string: an unknown agent can be unique to one device
 
 
 def _path_prefix(path):
@@ -140,6 +160,22 @@ class Cloudflare:
             out.append((bucket_of(parse_time(d['datetimeFifteenMinutes'])),
                         {'ip': d['clientIP'], 'ip_hash': ip_hash(d['clientIP'], self.key),
                          'status': d['edgeResponseStatus'], 'country': d['clientCountryName'], 'count': r['count']}))
+        return out
+
+    def site_http(self, start, end, hosts):
+        """Page (HTML) requests per address on the Cloudflare-proxied site hosts (SIG-08)."""
+        # Pages are HTML responses (Cloudflare's own content-type class): API calls, scripts, fonts and images never count.
+        q = """query($z:String!,$a:Time!,$b:Time!,$n:Int!,$h:[String!]){viewer{zones(filter:{zoneTag:$z}){
+ httpRequestsAdaptiveGroups(limit:$n,filter:{datetime_geq:$a,datetime_lt:$b,clientRequestHTTPHost_in:$h,
+  requestSource:"eyeball",edgeResponseContentTypeName:"html"}){count
+  dimensions{datetimeFifteenMinutes clientIP clientCountryName clientRequestHTTPHost userAgent}}}}}"""
+        out = []
+        for r in self._zone_rows(q, 'httpRequestsAdaptiveGroups', start, end, {'h': list(hosts)}):
+            d = r['dimensions']
+            out.append((bucket_of(parse_time(d['datetimeFifteenMinutes'])),
+                        {'ip': d['clientIP'], 'ip_hash': ip_hash(d['clientIP'], self.key),
+                         'host': d['clientRequestHTTPHost'], 'country': d['clientCountryName'],
+                         'ua': ua_family(d.get('userAgent') or ''), 'count': r['count']}))
         return out
 
     def access(self, start, end):

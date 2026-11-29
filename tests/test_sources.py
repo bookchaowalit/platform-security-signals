@@ -130,6 +130,20 @@ class CloudflareHttpAndAccess(unittest.TestCase):
         self.assertEqual(rows[0][0], T0 + 900)
         self.assertEqual((rows[0][1]['status'], rows[0][1]['count']), (429, 7))
 
+    def test_site_http_counts_pages_on_the_site_hosts_only(self):  # AC13
+        row = {'count': 12, 'dimensions': {'datetimeFifteenMinutes': '2026-11-12T00:15:00Z', 'clientIP': '198.51.100.3',
+                                           'clientCountryName': 'US', 'clientRequestHTTPHost': 'bookchaowalit.com',
+                                           'userAgent': 'Mozilla/5.0 (compatible; Scrapy/2.11; +https://scrapy.org)'}}
+        op = FakeOpener(zone('httpRequestsAdaptiveGroups', [row]))
+        rows = Cloudflare('t', 'z', 'a', KEY, opener=op).site_http(T0, T0 + 1800, ['bookchaowalit.com', 'wiki.bookchaowalit.com'])
+        sent = op.requests[0]
+        self.assertEqual(sent['variables']['h'], ['bookchaowalit.com', 'wiki.bookchaowalit.com'])
+        self.assertIn('edgeResponseContentTypeName:"html"', sent['query'])  # pages only: no API, scripts, fonts
+        self.assertEqual(rows[0][0], T0 + 900)
+        r = rows[0][1]
+        self.assertEqual((r['host'], r['count'], r['ua']), ('bookchaowalit.com', 12, 'Scrapy'))
+        self.assertNotEqual(r['ip_hash'], '198.51.100.3')
+
     def test_access_maps_rows_and_never_spans_more_than_a_week(self):  # AC10
         row = {'count': 1, 'dimensions': {'datetimeFifteenMinutes': '2026-11-12T00:00:00Z', 'isSuccessfulLogin': 1,
                                           'country': 'TH', 'deviceId': '', 'ipAddress': '198.51.100.4', 'appId': 'abcdef123'}}
@@ -186,3 +200,12 @@ class RailwayLogs(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class UaFamily(unittest.TestCase):  # AC13: never the raw user agent
+    def test_known_clients_browsers_and_unknowns(self):
+        from security_signals.sources import ua_family
+        self.assertEqual(ua_family('Mozilla/5.0 (compatible; Scrapy/2.11)'), 'Scrapy')
+        self.assertEqual(ua_family('Mozilla/5.0 (Windows NT 10.0) Chrome/131'), 'browser')
+        self.assertEqual(ua_family('device-4f2a9c1e-unique'), 'other')
+        self.assertEqual(ua_family(''), '?')

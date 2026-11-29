@@ -62,12 +62,14 @@ class SelfTraffic:
     """
 
     def __init__(self, explicit, actions=None):
-        self.explicit, self.actions = explicit, actions or SelfIPs()
+        self.explicit, self.actions = explicit, actions  # actions None: the GitHub ranges are unknown
 
     def for_source(self, source):
         if source == 'http':
+            if self.actions is None:
+                raise ValueError('GitHub Actions ranges unknown')
             return SelfIPs([*map(str, self.explicit.networks), *map(str, self.actions.networks)])
-        if source == 'fw':
+        if source in ('fw', 'site'):
             return self.explicit
         return None
 

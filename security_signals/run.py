@@ -18,7 +18,9 @@ from .store import State
 OK, SOURCE_FAILED, NOTIFY_FAILED, CONFIG_FAILED = 0, 2, 3, 4
 LAG = 600  # analytics and log indexing lag; only buckets that ended 10 min ago are pulled
 CATCH_UP = DAY  # R6: at most 24 h back after an outage
-IP_SOURCES = {'fw', 'http', 'access'}
+IP_SOURCES = {'fw', 'http', 'access', 'site'}
+# Site hosts served through the Cloudflare proxy (SIG-08); every other site is DNS-only, Cloudflare never sees it.
+SITE_HOSTS = 'bookchaowalit.com,www.bookchaowalit.com,knowledgehub.bookchaowalit.com,wiki.bookchaowalit.com'
 
 
 def _capacity(state, source, bucket, cut):
@@ -103,7 +105,7 @@ def run(state_text, now, collectors, own, send, keep_raw_ip=False, audit=None, g
             status[source] = 'ok'
             continue
         try:
-            if source == 'http' and own is None:
+            if source == 'http' and (own is None or own.actions is None):
                 raise ProviderError('github meta')
             pulled = fn(start, end)
         except Exception as exc:  # noqa: BLE001  one broken source must never stop the others (R5)
@@ -196,6 +198,8 @@ def collectors_from_env(env):
         out['fw'] = Pull(cf.firewall, cf)
         out['http'] = Pull(lambda a, b: cf.gateway_http(a, b, host), cf)
         out['access'] = Pull(cf.access, cf)
+        hosts = [h.strip() for h in (env.get('SIGNALS_SITE_HOSTS') or SITE_HOSTS).split(',') if h.strip()]
+        out['site'] = Pull(lambda a, b: cf.site_http(a, b, hosts), cf)
 
     def railway(token_var):
         token = env.get(token_var) or env.get('SIGNALS_RAILWAY_TOKEN')
@@ -230,11 +234,11 @@ def self_ips(env, cache=None, now=None, fetch=github_actions_ranges):
         ranges = fetch(token=env.get('GITHUB_TOKEN') or None)
         cache = {'at': int(now), 'ranges': ranges}
     except ProviderError:
-        if not cache or now - cache.get('at', 0) > RANGES_MAX_AGE:
-            return None, cache
-        ranges = cache['ranges']
+        ranges = None if not cache or now - cache.get('at', 0) > RANGES_MAX_AGE else cache['ranges']
     explicit = [a for a in env.get('SIGNALS_SELF_IPS', '').replace('\n', ',').split(',') if a.strip()]
-    return SelfTraffic(SelfIPs([], explicit), SelfIPs(ranges)), cache
+    # Our own addresses never depend on GitHub: `fw` and `site` keep using them when the ranges are unknown;
+    # only `http` (which also needs the Actions ranges) counts as failed then.
+    return SelfTraffic(SelfIPs([], explicit), SelfIPs(ranges) if ranges is not None else None), cache
 
 
 def main(argv=None, env=os.environ):

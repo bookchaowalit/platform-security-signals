@@ -52,6 +52,7 @@ All windows are evaluated on 15-minute buckets. Self traffic (SIG-00) is removed
 | SIG-05 | gateway bypass | `gw-app` + service logs | any direct call (assertion missing) to a service in `enforce`, or > 0 per day on a service in `report` (fed by WS3) | 24 h without it | medium (`enforce`: high) |
 | SIG-06 | identity failures | `idp` | ≥ 20 `token.issue_failed` in 15 min, or a `client_id` not seen in 30 days | 4 quiet buckets | high |
 | SIG-07 | collector silent | all | a source returns an error or zero rows where it had > 0 in the same hour of the previous 7 days, for 1 h | next good pull | medium |
+| SIG-08 | scraping | `site` (Cloudflare HTTP, proxied site hosts) | one address makes ≥ 300 page requests in 15 min or ≥ 400 in 1 h to `bookchaowalit.com`, `www`, `knowledgehub`, `wiki` (pages = HTML responses only; `SIGNALS_SELF_IPS` dropped) | 1 h 45 min below both (hold 7: the 1 h window must clear first) | medium |
 
 Signal id: `<rule>:<subject>` (subject = system, host, IP-hash, country or client_id hash), so one
 attacker on two systems is two signals and repeated pulls of the same attack do not re-alert.
@@ -119,6 +120,10 @@ state/baselines.json                                # 7-day means, 30-day seen c
 - AC10 Access queries never span more than 7 days; after a 3-day outage the job catches up at most 24 h.
 - AC11 Live test (controlled): 30 requests with a forged token from one outside IP → SIG-02 in Telegram within 30 min; 250 requests to `/.env` → SIG-03; both resolve on their own.
 - AC12 Phase A done: 7 days with heartbeat ok and at most 1 false alert per day.
+- AC13 SIG-08 (added 2026-11-29, anti-scraping plan L8, owner request): ≥ 300 page requests in one 15-minute bucket or
+  ≥ 400 in an hour from one address on the site hosts opens `SIG-08:<ip hash>` with the hosts of that hour, country and
+  client family (`ua_family`: a known client name, `browser`, or `other` — never the raw user agent); different addresses
+  never add up; it resolves after 7 buckets below both (a cut bucket restarts the hold). Controlled live test: a burst of page requests from one address outside `SIGNALS_SELF_IPS` → SIG-08 in Telegram.
 
 ## Test plan
 
@@ -138,6 +143,25 @@ GitHub signals (phase B), homelab logs (phase C), any always-on service, SIEM or
 - O-6 Cloudflare read-only token, O-7 Railway project tokens (owner).
 - D-2 decided 2026-11-28 (owner): hashes only. Raw IPs are not written to R2 (`raw-ip/`); leave `SIGNALS_KEEP_RAW_IP` unset. Telegram messages for SIG-02/SIG-04 still show the raw IP (R3), so it stays in the chat history.
 - Thresholds are first guesses from one day of data; tune after the 7-day run (AC12) and record changes here.
+
+## SIG-08 scraping (2026-11-29)
+
+Anti-scraping plan L8. Source `site`: Cloudflare `httpRequestsAdaptiveGroups` on the hosts that sit behind the
+Cloudflare proxy (`SIGNALS_SITE_HOSTS`, an Actions variable; empty = apex, `www`, `knowledgehub`, `wiki`), eyeball
+requests only, pages only (`edgeResponseContentTypeName = html`, available on Free). State keeps `site_pages` and
+`site_hosts` for one hour (RETENTION 4). Our addresses (`SIGNALS_SELF_IPS`) are dropped even when GitHub Meta is down
+(then only `http` fails). Codex review 2026-11-29: html filter, retention, `other` label, self IPs without Meta, hold 7,
+hosts from the hour and the workflow variable were added after review.
+Second review (2026-11-29): `site_*` history is trimmed from the `site` cursor (a lagging source keeps the hour before
+its gap); `CF_TIME_BUDGET` 60 → 45 s for four Cloudflare calls; the alert names the address hash. Known gaps, not fixed
+(best effort): after an outage longer than the 24 h catch-up, an open SIG-08 can resolve on the first good pull (same
+as SIG-02); country and client family come from the newest bucket, so a signal opened from earlier buckets in the hour
+shows `?` for them.
+Thresholds from one day (2026-11-28/29): the busiest real address made 278 requests in 15 min and 278 in an hour.
+The Free plan has no `clientAsn`, so verified crawlers cannot be told from a forged user agent; none comes near the
+thresholds here (Googlebot: a few dozen a day). Not covered: the ~140 sites that are DNS-only on Vercel (Cloudflare
+never sees them; a Vercel token would be an account-wide write token in a public repo), so Vercel's own rate limit
+(plan S4) covers those. Self traffic: `SIGNALS_SELF_IPS` only (as `fw`); quiet window 6 h (as `fw`).
 
 ## Changes during build (2026-11-12)
 
