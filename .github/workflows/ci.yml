@@ -12,7 +12,7 @@ jobs:
   # Shared Python CI: Ruff (ruff.toml) and the unittest suite. The package is standard library
   # only, so there is nothing to install or lock, and no type checker config yet.
   python:
-    uses: bookchaowalit/platform-ci-workflows/.github/workflows/ci-python.yml@b9957cccb3cc202e9e1a08df01924b8270d796df # v1.6.3
+    uses: bookchaowalit/platform-ci-workflows/.github/workflows/ci-python.yml@3c5e72882cb0f65269df2903d38c891004f2cdd9 # v1.6.11
     with:
       python-version: "3.13"
       format-check: false # follow-up: adopt ruff format
@@ -20,4 +20,4 @@ jobs:
       test-command: python -m unittest discover -s tests -t . -v
 
   security:
-    uses: bookchaowalit/platform-ci-workflows/.github/workflows/security.yml@493a7f5c322219e61245cf17f1fa34de2c35a22b # v1.6.6
+    uses: bookchaowalit/platform-ci-workflows/.github/workflows/security.yml@3c5e72882cb0f65269df2903d38c891004f2cdd9 # v1.6.11
