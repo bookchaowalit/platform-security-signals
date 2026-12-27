@@ -67,6 +67,8 @@ def main(argv=None, env=os.environ):
         if op == "get":
             key, path = argv[1:]
             try:
+                # The address is the operator's own R2 endpoint from the environment, never user input.
+                # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                 with urllib.request.urlopen(signed_request("GET", *_creds(env, key)), timeout=30) as resp:
                     data = resp.read()
             except urllib.error.HTTPError as exc:
