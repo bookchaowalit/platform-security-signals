@@ -6,6 +6,7 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 from .audit import AuditSink, service_token
 from .engine import _resolve, process_source, source_failed
@@ -191,7 +192,7 @@ def telegram(env):
 
 def collectors_from_env(env):
     key = env['SIGNALS_IP_KEY'].encode()
-    out = {}
+    out: dict[str, Any] = {}
     if env.get('SIGNALS_CF_TOKEN'):
         cf = Cloudflare(env['SIGNALS_CF_TOKEN'], env['SIGNALS_CF_ZONE_ID'], env['SIGNALS_CF_ACCOUNT_ID'], key)
         host = env.get('SIGNALS_GATEWAY_HOST', 'gateway.bookchaowalit.com')

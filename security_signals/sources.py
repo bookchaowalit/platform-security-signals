@@ -9,6 +9,7 @@ import time
 import urllib.error
 import urllib.request
 from collections import Counter
+from typing import Any
 
 from .model import bucket_of, ip_hash, iso, parse_time
 
@@ -93,7 +94,7 @@ class Cloudflare:
         were already pulled), so a slow flood never loses rows it has read (reviews on 8930831, a05b213).
         """
         # node id -> (start, end, parent id, rows of its own full page or None while unfetched)
-        nodes = {0: (start, end, None, None)}
+        nodes: dict[int, Any] = {0: (start, end, None, None)}
         queue, leaves, cut, left = [0], [], [], CF_MAX_REQUESTS
         deadline = self.clock() + CF_TIME_BUDGET
         while queue and self.clock() < deadline:

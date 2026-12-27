@@ -16,7 +16,7 @@ jobs:
     with:
       python-version: "3.13"
       format-check: false # follow-up: adopt ruff format
-      typecheck-command: ""
+      typecheck-command: uv pip install -q "mypy==2.4.0" && mypy # scope and rules: mypy.ini
       test-command: python -m unittest discover -s tests -t . -v
 
   security:
