@@ -3,3 +3,8 @@ __pycache__/
 /state*.json
 *.pem
 /bronze/
+
+# environment files
+.env
+.env.*
+!.env.example
