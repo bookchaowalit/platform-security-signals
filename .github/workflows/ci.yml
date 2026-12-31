@@ -15,7 +15,6 @@ jobs:
     uses: bookchaowalit/platform-ci-workflows/.github/workflows/ci-python.yml@fed89ab002af9e6ae3d4772f4c34c6c4c6d96c21 # v1.8.3
     with:
       python-version: "3.13"
-      format-check: false # follow-up: adopt ruff format
       typecheck-command: uv pip install -q "mypy==2.4.0" && mypy # scope and rules: mypy.ini
       test-command: python -m unittest discover -s tests -t . -v
 

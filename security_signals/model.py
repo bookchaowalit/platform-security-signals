@@ -1,4 +1,5 @@
 """Buckets, IP hashing and the self-traffic allowlist (SPEC-001 SIG-00, R3)."""
+
 import hashlib
 import hmac
 import ipaddress
@@ -6,7 +7,7 @@ from datetime import UTC, datetime
 
 BUCKET = 900  # 15 minutes
 DAY = 96  # buckets per day
-SEVERITY_ORDER = {'high': 0, 'medium': 1, 'low': 2}
+SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2}
 
 
 def bucket_of(epoch):
@@ -15,16 +16,16 @@ def bucket_of(epoch):
 
 def parse_time(text):
     """RFC 3339 (Cloudflare and Railway, with or without fractions) to epoch seconds."""
-    text = text.replace('Z', '+00:00')
-    if '.' in text:  # Railway sends nanoseconds; datetime takes at most microseconds
-        head, rest = text.split('.', 1)
-        frac, _, tz = rest.partition('+')
-        text = f'{head}.{frac[:6]}+{tz}' if tz else f'{head}.{frac[:6]}'
+    text = text.replace("Z", "+00:00")
+    if "." in text:  # Railway sends nanoseconds; datetime takes at most microseconds
+        head, rest = text.split(".", 1)
+        frac, _, tz = rest.partition("+")
+        text = f"{head}.{frac[:6]}+{tz}" if tz else f"{head}.{frac[:6]}"
     return int(datetime.fromisoformat(text).timestamp())
 
 
 def iso(epoch):
-    return datetime.fromtimestamp(int(epoch), UTC).strftime('%Y-%m-%dT%H:%M:%SZ')
+    return datetime.fromtimestamp(int(epoch), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def ip_hash(ip, key):
@@ -65,14 +66,14 @@ class SelfTraffic:
         self.explicit, self.actions = explicit, actions  # actions None: the GitHub ranges are unknown
 
     def for_source(self, source):
-        if source == 'http':
+        if source == "http":
             if self.actions is None:
-                raise ValueError('GitHub Actions ranges unknown')
+                raise ValueError("GitHub Actions ranges unknown")
             return SelfIPs([*map(str, self.explicit.networks), *map(str, self.actions.networks)])
-        if source in ('fw', 'site'):
+        if source in ("fw", "site"):
             return self.explicit
         return None
 
 
 def drop_self(rows, own):
-    return [r for r in rows if not own.contains(r.get('ip', ''))]
+    return [r for r in rows if not own.contains(r.get("ip", ""))]
