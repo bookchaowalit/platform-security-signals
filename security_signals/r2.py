@@ -46,7 +46,7 @@ def signed_request(method, endpoint, bucket, key, access_key, secret_key, body=b
     )
 
 
-def _creds(env, key):
+def _creds(env, key) -> tuple[str, str, str, str, str]:
     return (
         env["SIGNALS_R2_ENDPOINT"],
         BUCKET,
