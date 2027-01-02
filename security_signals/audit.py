@@ -20,7 +20,7 @@ import uuid
 
 from .sources import ProviderError
 
-IDENTITY = "https://identity-api-production-fad1.up.railway.app"  # the token endpoint is not behind the gateway
+IDENTITY = "https://identity.bookchaowalit.com"  # the token endpoint is not behind the gateway
 SECURITY_API = "https://gateway.bookchaowalit.com/v1/platform-security"
 CLIENT_ID = "security-signals"
 USER_AGENT = "security-signals/1"
